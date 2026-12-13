@@ -12,12 +12,16 @@
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/GJGameLevel.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
+#include <Geode/modify/PlayerObject.hpp>
+#include <Geode/modify/GJBaseGameLayer.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <functional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 using namespace geode::prelude;
@@ -68,6 +72,99 @@ struct EdenState {
         else notify(fmt::format("Speed: {}x - progress won't be saved this level", s), NotificationIcon::Warning);
     }
 };
+
+// ---------------------------------------------------------------------------
+// Cosmetic toggles (batch 1)
+// ---------------------------------------------------------------------------
+
+enum class Cos : size_t {
+    HidePlayer, HideUI, NoTrail, NoWaveTrail, NoGhostTrail, NoDashFire, NoRobotFire,
+    NoSwingFire, NoDeathEffect, NoRespawnFlash, NoShake, NoMirror, NoNewBest, Count
+};
+
+struct CosDef {
+    Cos id;
+    char const* key;
+    char const* label;
+    char const* keywords;
+};
+
+static const CosDef kCosDefs[] = {
+    { Cos::HidePlayer,     "hide-player",     "Hide Player",       "invisible icon" },
+    { Cos::HideUI,         "hide-ui",         "Hide UI",           "hud interface percentage bar" },
+    { Cos::NoTrail,        "no-trail",        "No Trail",          "streak icon trail" },
+    { Cos::NoWaveTrail,    "no-wave-trail",   "No Wave Trail",     "wave streak" },
+    { Cos::NoGhostTrail,   "no-ghost-trail",  "No Ghost Trail",    "ghost afterimage" },
+    { Cos::NoDashFire,     "no-dash-fire",    "No Dash Fire",      "dash orb flame" },
+    { Cos::NoRobotFire,    "no-robot-fire",   "No Robot Fire",     "robot jetpack flame" },
+    { Cos::NoSwingFire,    "no-swing-fire",   "No Swing Fire",     "swing copter flame" },
+    { Cos::NoDeathEffect,  "no-death-effect", "No Death Effect",   "explosion die" },
+    { Cos::NoRespawnFlash, "no-respawn-flash","No Respawn Flash",  "spawn effect flash" },
+    { Cos::NoShake,        "no-shake",        "No Shake",          "camera shake trigger" },
+    { Cos::NoMirror,       "no-mirror",       "No Mirror",         "mirror portal flip" },
+    { Cos::NoNewBest,      "no-new-best",     "No New Best Popup", "new best popup record" },
+};
+
+struct Cosmetics {
+    static inline std::array<bool, static_cast<size_t>(Cos::Count)> on {};
+
+    static bool get(Cos c) { return on[static_cast<size_t>(c)]; }
+
+    static void load() {
+        for (auto const& d : kCosDefs) {
+            on[static_cast<size_t>(d.id)] = Mod::get()->getSavedValue<bool>(std::string("cos-") + d.key, false);
+        }
+    }
+
+    static void toggle(Cos c) {
+        auto i = static_cast<size_t>(c);
+        on[i] = !on[i];
+        for (auto const& d : kCosDefs) {
+            if (d.id == c) Mod::get()->setSavedValue<bool>(std::string("cos-") + d.key, on[i]);
+        }
+    }
+};
+
+// hides/shows a node while remembering what the game had it set to
+struct VisState {
+    static inline std::unordered_map<CCNode*, bool> saved;
+
+    static void clear() { saved.clear(); }
+
+    static void set(CCNode* node, bool hide) {
+        if (!node) return;
+        auto it = saved.find(node);
+        if (hide) {
+            if (it == saved.end()) saved[node] = node->isVisible();
+            node->setVisible(false);
+        }
+        else if (it != saved.end()) {
+            node->setVisible(it->second);
+            saved.erase(it);
+        }
+    }
+};
+
+static void applyPlayerCosmetics(PlayerObject* p) {
+    if (!p) return;
+    VisState::set(p, Cosmetics::get(Cos::HidePlayer));
+    VisState::set(p->m_regularTrail, Cosmetics::get(Cos::NoTrail));
+    VisState::set(p->m_waveTrail, Cosmetics::get(Cos::NoWaveTrail));
+    VisState::set(p->m_ghostTrail, Cosmetics::get(Cos::NoGhostTrail));
+    VisState::set(p->m_dashFireSprite, Cosmetics::get(Cos::NoDashFire));
+    VisState::set(p->m_robotFire, Cosmetics::get(Cos::NoRobotFire));
+    bool swing = Cosmetics::get(Cos::NoSwingFire);
+    VisState::set(p->m_swingFireTop, swing);
+    VisState::set(p->m_swingFireMiddle, swing);
+    VisState::set(p->m_swingFireBottom, swing);
+}
+
+static void applyCosmetics(PlayLayer* pl) {
+    if (!pl) return;
+    applyPlayerCosmetics(pl->m_player1);
+    applyPlayerCosmetics(pl->m_player2);
+    VisState::set(pl->m_uiLayer, Cosmetics::get(Cos::HideUI));
+}
 
 // ---------------------------------------------------------------------------
 // FPS overlay
@@ -181,6 +278,13 @@ static std::vector<EdenCommand> buildCommands() {
     cmds.push_back({ "Speed 0.5x", "Cheat", "speedhack slow slowmo", [] { EdenState::setSpeed(0.5f); } });
     cmds.push_back({ "Speed 1x (normal)", "Cheat", "speedhack reset normal", [] { EdenState::setSpeed(1.f); } });
     cmds.push_back({ "Speed 2x", "Cheat", "speedhack fast", [] { EdenState::setSpeed(2.f); } });
+
+    for (auto const& d : kCosDefs) {
+        Cos id = d.id;
+        cmds.push_back({ std::string(d.label) + ": " + (Cosmetics::get(id) ? "ON" : "OFF"), "Cosmetic", d.keywords, [id] {
+            Cosmetics::toggle(id);
+        } });
+    }
 
     cmds.push_back({ "Open Eden menu", "Eden", "panels windows hacks menu", [] {
         edenToggleMenu();
@@ -434,6 +538,13 @@ static std::vector<MenuPanel> buildPanels() {
     player.rows.push_back({ "Speed 2x", [] { return EdenState::speed == 2.f; }, [] { EdenState::setSpeed(2.f); }, false });
     panels.push_back(std::move(player));
 
+    MenuPanel cosmetic { "cosmetic", "Cosmetic", {} };
+    for (auto const& d : kCosDefs) {
+        Cos id = d.id;
+        cosmetic.rows.push_back({ d.label, [id] { return Cosmetics::get(id); }, [id] { Cosmetics::toggle(id); }, false });
+    }
+    panels.push_back(std::move(cosmetic));
+
     MenuPanel visual { "visual", "Visual", {} };
     visual.rows.push_back({ "No Particles", [] { return EdenState::noParticles; }, [] { EdenState::toggleParticles(); }, false });
     visual.rows.push_back({ "FPS Counter", [] { return FpsOverlay::s_instance != nullptr; }, [] { FpsOverlay::toggle(); }, false });
@@ -509,19 +620,32 @@ protected:
         auto winSize = CCDirector::sharedDirector()->getWinSize();
         float visibleW = winSize.width / scale;
         float visibleH = winSize.height / scale;
-        float n = static_cast<float>(m_panels.size());
-        float total = n * PANEL_W + (n - 1.f) * GAP;
-        float startX = (visibleW - total) / 2.f;
 
         for (size_t i = 0; i < m_panels.size(); ++i) {
+            m_collapsed.push_back(Mod::get()->getSavedValue<bool>("menu-" + m_panels[i].id + "-collapsed", false));
+        }
+
+        // default layout: left to right, wrapping to a new row when the screen is full
+        float margin = 10.f;
+        float cursorX = margin;
+        float rowTop = visibleH - 14.f;
+        float rowMaxH = 0.f;
+        for (size_t i = 0; i < m_panels.size(); ++i) {
             std::string key = "menu-" + m_panels[i].id;
-            float defX = startX + static_cast<float>(i) * (PANEL_W + GAP);
-            float defY = visibleH - 14.f;
+            if (cursorX + PANEL_W > visibleW - margin && cursorX > margin) {
+                cursorX = margin;
+                rowTop -= rowMaxH + GAP;
+                rowMaxH = 0.f;
+            }
+            float defX = cursorX;
+            float defY = rowTop;
+            cursorX += PANEL_W + GAP;
+            rowMaxH = std::max(rowMaxH, this->panelHeight(i));
+
             float x = Mod::get()->getSavedValue<float>(key + "-x", -9999.f);
             float y = Mod::get()->getSavedValue<float>(key + "-y", -9999.f);
             if (x < -9000.f || y < -9000.f) { x = defX; y = defY; }
-            m_topLeft.push_back({ x, y });
-            m_collapsed.push_back(Mod::get()->getSavedValue<bool>(key + "-collapsed", false));
+            m_topLeft.push_back(CCPoint(x, y));
         }
 
         m_keyHandle = KeyboardInputEvent().listen([this](KeyboardInputData& data) -> ListenerResult {
@@ -724,6 +848,7 @@ void edenTogglePalette() { EdenPalette::toggle(); }
 
 $on_game(Loaded) {
     EdenState::noParticles = Mod::get()->getSavedValue<bool>("no-particles", false);
+    Cosmetics::load();
     if (Mod::get()->getSettingValue<bool>("fps-overlay")) {
         FpsOverlay::setShown(true);
     }
@@ -780,7 +905,18 @@ class $modify(EdenPlayLayer, PlayLayer) {
     bool init(GJGameLevel* level, bool dontCreateObjects) {
         // every level session starts clean; if a cheat is already on, it is unsafe from the start
         EdenState::unsafe = EdenState::cheating();
+        VisState::clear();
         return PlayLayer::init(level, dontCreateObjects);
+    }
+
+    void postUpdate(float dt) {
+        PlayLayer::postUpdate(dt);
+        applyCosmetics(this);
+    }
+
+    void showNewBest(bool newReward, int orbs, int diamonds, bool demonKey, bool noRetry, bool noTitle) {
+        if (Cosmetics::get(Cos::NoNewBest)) return;
+        PlayLayer::showNewBest(newReward, orbs, diamonds, demonKey, noRetry, noTitle);
     }
 
     void destroyPlayer(PlayerObject* player, GameObject* object) {
@@ -812,5 +948,29 @@ class $modify(EdenParticles, CCParticleSystemQuad) {
     void draw() {
         if (EdenState::noParticles) return;
         CCParticleSystemQuad::draw();
+    }
+};
+
+class $modify(EdenPlayerObject, PlayerObject) {
+    void playDeathEffect() {
+        if (Cosmetics::get(Cos::NoDeathEffect)) return;
+        PlayerObject::playDeathEffect();
+    }
+
+    void playSpawnEffect() {
+        if (Cosmetics::get(Cos::NoRespawnFlash)) return;
+        PlayerObject::playSpawnEffect();
+    }
+};
+
+class $modify(EdenBaseGameLayer, GJBaseGameLayer) {
+    void shakeCamera(float duration, float strength, float interval) {
+        if (Cosmetics::get(Cos::NoShake)) return;
+        GJBaseGameLayer::shakeCamera(duration, strength, interval);
+    }
+
+    void toggleFlipped(bool flip, bool noEffects) {
+        if (flip && Cosmetics::get(Cos::NoMirror)) return;
+        GJBaseGameLayer::toggleFlipped(flip, noEffects);
     }
 };
