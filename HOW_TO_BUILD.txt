@@ -1,0 +1,7 @@
+Eden - build with GitHub
+1. Create a new empty GitHub repo.
+2. Upload everything in this folder (including the hidden .github folder) to the main branch.
+3. Open the Actions tab -> "Build Geode Mod" runs automatically (~10-15 min).
+4. Download "Build Output" from the finished run, unzip, put eden.eden.geode into Geometry Dash/geode/mods.
+Needs GD 2.2091 + Geode v6.
+Use: Ctrl+K (Cmd+K on Mac) or the Eden button on the main menu.

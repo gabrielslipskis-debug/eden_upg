@@ -1,0 +1,28 @@
+{
+    "geode": "6.0.0",
+    "version": "v0.1.0",
+    "gd": {
+        "win": "2.2091",
+        "mac": "2.2091",
+        "android": "2.2091"
+    },
+    "id": "eden.eden",
+    "name": "Eden",
+    "developer": "Eden",
+    "description": "A fast command palette for Geometry Dash. Press Ctrl+K (Cmd+K on Mac), type a few letters, press Enter.",
+    "tags": [ "utility", "interface" ],
+    "settings": {
+        "menu-button": {
+            "name": "Show Eden button on main menu",
+            "description": "Adds a small button to the main menu that opens the palette. Useful on mobile where there is no keyboard.",
+            "type": "bool",
+            "default": true
+        },
+        "fps-overlay": {
+            "name": "FPS overlay",
+            "description": "Shows an FPS counter in the top-left corner. Can also be toggled from the palette.",
+            "type": "bool",
+            "default": false
+        }
+    }
+}
