@@ -629,7 +629,7 @@ protected:
                 }
                 else {
                     m_dragPanel = i;
-                    m_dragOffset = { p.x - left, p.y - top };
+                    m_dragOffset = CCPoint(p.x - left, p.y - top);
                 }
             }
             else {
@@ -647,7 +647,7 @@ protected:
         if (std::hypot(p.x - m_pressStart.x, p.y - m_pressStart.y) > 5.f) m_moved = true;
 
         if (m_dragPanel >= 0 && m_moved) {
-            m_topLeft[m_dragPanel] = { p.x - m_dragOffset.x, p.y - m_dragOffset.y };
+            m_topLeft[m_dragPanel] = CCPoint(p.x - m_dragOffset.x, p.y - m_dragOffset.y);
             float h = this->panelHeight(m_dragPanel);
             m_nodes[m_dragPanel]->setPosition({ m_topLeft[m_dragPanel].x, m_topLeft[m_dragPanel].y - h });
         }
